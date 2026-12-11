@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en" class="h-full">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Light Space Modulator · Color Studio</title>
+    <meta name="description" content="Design slice-form sculptures of intersecting transparent coloured disks with angled halving-joint slots, and export SVG cut sheets and STL." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg style='mix-blend-mode:multiply' fill-opacity='.8'%3E%3Ccircle cx='12' cy='12' r='9' fill='%2300c2ee'/%3E%3Ccircle cx='20' cy='12' r='9' fill='%23ff2bd6'/%3E%3Ccircle cx='16' cy='19' r='9' fill='%23ffd60a'/%3E%3C/g%3E%3C/svg%3E" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'] },
+          },
+        },
+      };
+    </script>
+    <style type="text/tailwindcss">
+      @layer components {
+        .panel-title { @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-stone-500; }
+        .field { @apply w-full min-w-0 rounded-md border border-stone-300 bg-white px-2 py-1 text-[13px] tabular-nums text-stone-900 shadow-sm outline-none transition focus:border-stone-500 focus:ring-2 focus:ring-stone-900/10 disabled:bg-stone-100 disabled:text-stone-400; }
+        .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-stone-300 bg-white px-2.5 py-1.5 text-[13px] font-medium text-stone-700 shadow-sm transition hover:border-stone-400 hover:bg-stone-50 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40; }
+        .btn-dark { @apply inline-flex items-center justify-center gap-1.5 rounded-md bg-stone-900 px-3 py-1.5 text-[13px] font-medium text-white shadow-sm transition hover:bg-stone-700 active:translate-y-px; }
+        .btn-ghost { @apply inline-flex items-center justify-center gap-1.5 rounded-md px-2 py-1 text-[13px] font-medium text-stone-600 transition hover:bg-stone-200/70 hover:text-stone-900; }
+        .seg { @apply inline-flex rounded-md border border-stone-300 bg-stone-100 p-0.5 text-[12px] font-medium; }
+        .seg > button { @apply rounded px-2 py-1 text-stone-600 transition hover:text-stone-900; }
+        .seg > button[aria-pressed='true'] { @apply bg-white text-stone-900 shadow-sm; }
+        .tool { @apply inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-md px-2 text-[12px] font-medium text-stone-700 transition hover:bg-stone-900/5; }
+        .tool[aria-pressed='true'] { @apply bg-stone-900 text-white hover:bg-stone-800; }
+        .scrub { @apply cursor-ew-resize select-none text-[11px] font-semibold text-stone-500 hover:text-stone-900; }
+        .menu-item { @apply flex w-full items-start gap-3 rounded-md px-3 py-2 text-left text-[13px] text-stone-700 hover:bg-stone-100; }
+        .kbd { @apply rounded border border-stone-300 bg-white px-1 font-mono text-[10px] text-stone-500; }
+      }
+    </style>
+    <link rel="stylesheet" href="css/app.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body class="h-full overflow-hidden bg-stone-100 font-sans text-stone-800 antialiased">
+    <div class="flex h-full flex-col">
+      <!-- ============================================================ top bar -->
+      <header class="z-20 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-stone-200 bg-white/90 px-4 py-2 backdrop-blur">
+        <div class="flex items-center gap-3">
+          <svg viewBox="0 0 40 40" class="h-8 w-8 shrink-0" aria-hidden="true">
+            <g style="mix-blend-mode: multiply">
+              <circle cx="15" cy="15" r="11" fill="#00c2ee" fill-opacity=".75" />
+              <circle cx="25" cy="15" r="11" fill="#ff2bd6" fill-opacity=".75" />
+              <circle cx="20" cy="24" r="11" fill="#ffd60a" fill-opacity=".8" />
+            </g>
+          </svg>
+          <div class="leading-tight">
+            <div class="text-[15px] font-semibold tracking-tight text-stone-900">Light Space Modulator</div>
+            <div class="text-[11px] font-medium uppercase tracking-[0.18em] text-stone-500">Color Studio</div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1">
+          <button id="btn-new" class="btn-ghost" title="Start an empty sculpture">New</button>
+          <button id="btn-preset" class="btn-ghost" title="Load the example sculpture">Example</button>
+          <button id="btn-open" class="btn-ghost" title="Open a .json project">Open…</button>
+          <button id="btn-save" class="btn-ghost" title="Save the project as .json">Save</button>
+          <input id="file-open" type="file" accept=".json,application/json" class="hidden" />
+          <span class="mx-1 h-5 w-px bg-stone-200"></span>
+          <button id="btn-undo" class="btn-ghost" title="Undo (⌘Z / Ctrl+Z)" disabled>
+            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 5 3.5 9l4 4" /><path d="M4 9h8a4.5 4.5 0 0 1 0 9H9" /></svg>
+          </button>
+          <button id="btn-redo" class="btn-ghost" title="Redo (⇧⌘Z / Ctrl+Y)" disabled>
+            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12.5 5 4 4-4 4" /><path d="M16 9H8a4.5 4.5 0 0 0 0 9h3" /></svg>
+          </button>
+        </div>
+
+        <div class="ml-auto flex items-center gap-2">
+          <div class="seg" role="group" aria-label="Units">
+            <button data-units="mm" aria-pressed="true">mm</button>
+            <button data-units="in" aria-pressed="false">in</button>
+          </div>
+          <button id="btn-sheets" class="btn">
+            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3.5" y="2.5" width="13" height="15" rx="1.5" /><circle cx="8.5" cy="8" r="2.6" /><circle cx="12" cy="12.5" r="2" /></svg>
+            Cut sheets
+          </button>
+          <div class="relative">
+            <button id="btn-export" class="btn-dark" aria-haspopup="menu" aria-expanded="false">
+              Export
+              <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path d="M5.3 7.3a1 1 0 0 1 1.4 0L10 10.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-4 4a1 1 0 0 1-1.4 0l-4-4a1 1 0 0 1 0-1.4Z" /></svg>
+            </button>
+            <div id="export-menu" class="absolute right-0 top-full z-40 mt-2 hidden w-80 rounded-xl border border-stone-200 bg-white p-1.5 shadow-xl" role="menu">
+              <button class="menu-item" data-open-gf role="menuitem">
+                <span class="mt-0.5 rounded bg-stone-900 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white">GF</span>
+                <span><span class="block font-medium text-stone-900">Glowforge Pro…</span><span class="text-[12px] text-stone-500">Beds packed per colour, kerf-compensated, fit test and setup guide</span></span>
+              </button>
+              <div class="my-1 h-px bg-stone-100"></div>
+              <button class="menu-item" data-export="svg-all" role="menuitem">
+                <span class="mt-0.5 rounded bg-red-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-red-600">SVG</span>
+                <span><span class="block font-medium text-stone-900">All cut sheets</span><span class="text-[12px] text-stone-500">One file, one layer per colour</span></span>
+              </button>
+              <button class="menu-item" data-export="svg-zip" role="menuitem">
+                <span class="mt-0.5 rounded bg-red-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-red-600">ZIP</span>
+                <span><span class="block font-medium text-stone-900">SVG per sheet</span><span class="text-[12px] text-stone-500">One file per physical sheet, ready for the cutter</span></span>
+              </button>
+              <div class="my-1 h-px bg-stone-100"></div>
+              <button class="menu-item" data-export="stl-assembled" role="menuitem">
+                <span class="mt-0.5 rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-700">STL</span>
+                <span><span class="block font-medium text-stone-900">Assembled sculpture</span><span class="text-[12px] text-stone-500">All disks and the base in place, mm, Z up</span></span>
+              </button>
+              <button class="menu-item" data-export="stl-base" role="menuitem">
+                <span class="mt-0.5 rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-700">STL</span>
+                <span><span class="block font-medium text-stone-900">Base plate</span><span class="text-[12px] text-stone-500">Grooved plate to 3D print, flat side down</span></span>
+              </button>
+              <button class="menu-item" data-export="stl-flat" role="menuitem">
+                <span class="mt-0.5 rounded bg-sky-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-700">STL</span>
+                <span><span class="block font-medium text-stone-900">Flat parts</span><span class="text-[12px] text-stone-500">Every disk lying flat for printing or CAM</span></span>
+              </button>
+              <div class="my-1 h-px bg-stone-100"></div>
+              <button class="menu-item" data-export="pack" role="menuitem">
+                <span class="mt-0.5 rounded bg-stone-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-stone-700">ZIP</span>
+                <span><span class="block font-medium text-stone-900">Fabrication pack</span><span class="text-[12px] text-stone-500">SVG sheets, STLs per part, base plate, build sheet and project file</span></span>
+              </button>
+              <button class="menu-item" data-export="json" role="menuitem">
+                <span class="mt-0.5 rounded bg-stone-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-stone-700">JSON</span>
+                <span><span class="block font-medium text-stone-900">Project file</span><span class="text-[12px] text-stone-500">Re-open later with Open…</span></span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- ============================================================ main -->
+      <main class="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[280px_minmax(0,1fr)_340px] lg:overflow-hidden">
+        <!-- ------------------------------------------------ left panel -->
+        <aside class="order-2 lg:min-h-0 border-stone-200 bg-white lg:order-1 lg:overflow-y-auto lg:border-r">
+          <section class="border-b border-stone-200 p-4">
+            <div class="flex items-baseline justify-between">
+              <h2 class="panel-title">Add a disk</h2>
+              <span class="text-[11px] text-stone-400">keys <span class="kbd">1</span>–<span class="kbd">6</span></span>
+            </div>
+            <div id="add-swatches" class="mt-3 flex flex-wrap gap-1.5"></div>
+            <label class="mt-3 flex items-center gap-2 text-[12px] text-stone-500">
+              <span class="shrink-0">Diameter</span>
+              <input id="add-diameter" class="field" type="number" min="5" step="1" data-len />
+              <span class="unit-label w-6 shrink-0 text-stone-400">mm</span>
+            </label>
+          </section>
+
+          <section class="border-b border-stone-200 p-4">
+            <div class="flex items-baseline justify-between">
+              <h2 class="panel-title">Disks</h2>
+              <span id="disk-count" class="text-[11px] tabular-nums text-stone-400"></span>
+            </div>
+            <ul id="disk-list" class="mt-2 space-y-0.5"></ul>
+          </section>
+
+          <section class="border-b border-stone-200 p-4">
+            <div class="flex items-baseline justify-between">
+              <h2 class="panel-title">Base plate</h2>
+              <button class="btn-ghost px-1.5 py-0.5 text-[11px]" data-export="stl-base" title="Download the base plate as a printable STL">STL</button>
+            </div>
+            <div class="mt-3 grid grid-cols-2 gap-2">
+              <label class="block">
+                <span class="mb-1 block text-[12px] text-stone-500">Diameter</span>
+                <div class="flex items-center gap-1"><input id="set-base-d" class="field" type="number" min="20" step="1" data-len /><span class="unit-label w-6 text-[12px] text-stone-400">mm</span></div>
+              </label>
+              <label class="block">
+                <span class="mb-1 block text-[12px] text-stone-500">Height</span>
+                <div class="flex items-center gap-1"><input id="set-base-h" class="field" type="number" min="1" step="0.5" data-len /><span class="unit-label w-6 text-[12px] text-stone-400">mm</span></div>
+              </label>
+            </div>
+            <label class="mt-2 block">
+              <span class="mb-1 block text-[12px] text-stone-500" title="Solid material left under every groove. Disks that would reach into it are cropped flat at the groove floor.">Floor under grooves</span>
+              <div class="flex items-center gap-1"><input id="set-base-f" class="field" type="number" min="0.2" step="0.5" data-len /><span class="unit-label w-6 text-[12px] text-stone-400">mm</span></div>
+            </label>
+            <p id="base-info" class="mt-2 text-[12px] leading-snug text-stone-500"></p>
+          </section>
+
+          <section class="p-4">
+            <h2 class="panel-title">Material &amp; slots</h2>
+            <div class="mt-3 space-y-3">
+              <label class="block">
+                <span class="mb-1 block text-[12px] text-stone-500">Sheet material</span>
+                <select id="set-material" class="field"></select>
+              </label>
+              <div class="grid grid-cols-2 gap-2">
+                <label id="thickness-all" class="block">
+                  <span class="mb-1 block text-[12px] text-stone-500">Thickness</span>
+                  <div class="flex items-center gap-1"><input id="set-thickness" class="field" type="number" min="0.05" step="0.1" data-len /><span class="unit-label w-6 text-[12px] text-stone-400">mm</span></div>
+                </label>
+                <label class="block">
+                  <span class="mb-1 block text-[12px] text-stone-500" title="Added to every slot width. Use a negative value to compensate for laser kerf.">Fit clearance</span>
+                  <div class="flex items-center gap-1"><input id="set-clearance" class="field" type="number" step="0.05" data-len /><span class="unit-label w-6 text-[12px] text-stone-400">mm</span></div>
+                </label>
+              </div>
+              <div>
+                <label class="flex items-center justify-between gap-2 text-[12px] text-stone-600">
+                  <span title="Use a different sheet thickness for each colour, e.g. 1/8 in red acrylic with 3/16 in blue">Thickness per colour</span>
+                  <input id="set-percolor" type="checkbox" class="accent-stone-900" />
+                </label>
+                <div id="percolor-rows" class="mt-2 hidden space-y-1.5"></div>
+              </div>
+              <label class="block">
+                <span class="mb-1 block text-[12px] text-stone-500" title="Each slot runs this much past the halfway point so the disks seat fully.">Extra slot depth</span>
+                <div class="flex items-center gap-1"><input id="set-depth" class="field" type="number" min="0" step="0.1" data-len /><span class="unit-label w-6 text-[12px] text-stone-400">mm</span></div>
+              </label>
+              <div>
+                <span class="mb-1 block text-[12px] text-stone-500">Slot walls</span>
+                <div class="seg w-full" role="group" aria-label="Slot cut">
+                  <button class="flex-1" data-slot="angled" aria-pressed="true">Angled to partner</button>
+                  <button class="flex-1" data-slot="straight" aria-pressed="false">Straight (laser)</button>
+                </div>
+                <p id="slot-help" class="mt-2 text-[12px] leading-snug text-stone-500"></p>
+              </div>
+              <label class="block">
+                <span class="mb-1 flex justify-between text-[12px] text-stone-500"><span>Curve smoothness</span><span id="seg-label" class="tabular-nums text-stone-400"></span></span>
+                <input id="set-segments" type="range" min="48" max="256" step="16" class="w-full accent-stone-900" />
+              </label>
+              <div class="grid grid-cols-[1fr_auto] items-end gap-2">
+                <label class="block">
+                  <span class="mb-1 block text-[12px] text-stone-500">Cut sheet size</span>
+                  <select id="set-sheet" class="field"></select>
+                </label>
+                <label class="mb-1.5 flex items-center gap-1.5 text-[12px] text-stone-500"><input id="set-labels" type="checkbox" class="accent-stone-900" /> Labels</label>
+              </div>
+              <div id="sheet-custom" class="grid hidden grid-cols-2 gap-2">
+                <input id="set-sheet-w" class="field" type="number" min="20" step="1" data-len title="Sheet width" />
+                <input id="set-sheet-h" class="field" type="number" min="20" step="1" data-len title="Sheet height" />
+              </div>
+            </div>
+          </section>
+        </aside>
+
+        <!-- ------------------------------------------------ viewport -->
+        <section id="viewport" class="relative order-1 h-[62vh] min-h-[420px] min-w-0 overflow-hidden lg:order-2 lg:h-auto">
+          <div id="loading" class="absolute inset-0 grid place-items-center text-sm text-stone-500">Loading the 3D editor…</div>
+
+          <!-- transform tools -->
+          <div class="pointer-events-none absolute left-3 top-3 z-10 flex flex-col gap-2">
+            <div class="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-stone-200 bg-white/90 p-1 shadow-sm backdrop-blur">
+              <button class="tool" data-tool="translate" aria-pressed="true" title="Move (W)">
+                <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2v16M2 10h16M10 2 7.5 4.5M10 2l2.5 2.5M10 18l-2.5-2.5M10 18l2.5-2.5M2 10l2.5-2.5M2 10l2.5 2.5M18 10l-2.5-2.5M18 10l-2.5 2.5" /></svg>
+                Move
+              </button>
+              <button class="tool" data-tool="rotate" aria-pressed="false" title="Rotate (E)">
+                <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M16.5 10a6.5 6.5 0 1 1-2-4.7" /><path d="M16.5 2.8v3.4h-3.4" /></svg>
+                Rotate
+              </button>
+              <span class="mx-0.5 h-5 w-px bg-stone-200"></span>
+              <button id="tool-space" class="tool" title="Gizmo axes: local or world (Q)">Local</button>
+              <button id="tool-snap" class="tool" aria-pressed="false" title="Snap to 5 mm / 15° (S)">Snap</button>
+            </div>
+          </div>
+
+          <!-- scene tools -->
+          <div class="pointer-events-none absolute right-3 top-3 z-10 flex flex-col items-end gap-2">
+            <div class="pointer-events-auto flex items-center gap-0.5 rounded-lg border border-stone-200 bg-white/90 p-1 shadow-sm backdrop-blur">
+              <button class="tool" data-view="filter" aria-pressed="true" title="Filters on a lit wall: colours mix like gels (subtractive)">Gel</button>
+              <button class="tool" data-view="light" aria-pressed="false" title="Coloured light in a dark room: colours add">Light</button>
+              <span class="mx-0.5 h-5 w-px bg-stone-200"></span>
+              <button id="tool-scene" class="tool" aria-expanded="false" title="Wall projection, lamp and turntable">
+                <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="8" r="3.5" /><path d="M10 1.5v1.5M4 3.8l1 1M16 3.8l-1 1M2.5 9.5h1.5M16 9.5h1.5M7 14.5h6M8 17.5h4" /></svg>
+                Stage
+              </button>
+              <button id="tool-frame" class="tool" title="Frame the sculpture (H) or the selection (F)">
+                <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" /></svg>
+              </button>
+            </div>
+            <div id="scene-pop" class="pointer-events-auto hidden w-72 rounded-xl border border-stone-200 bg-white/95 p-4 shadow-xl backdrop-blur">
+              <div class="space-y-3 text-[12px] text-stone-600">
+                <label class="flex items-center justify-between"><span class="font-medium text-stone-800">Wall projection</span><input id="set-wall" type="checkbox" class="accent-stone-900" /></label>
+                <label class="block"><span class="flex justify-between"><span>Lamp height</span><span id="lbl-lamp-h" class="tabular-nums text-stone-400"></span></span><input id="set-lamp-h" type="range" min="0" max="900" step="10" class="w-full accent-stone-900" /></label>
+                <label class="block"><span class="flex justify-between"><span>Lamp distance</span><span id="lbl-lamp-d" class="tabular-nums text-stone-400"></span></span><input id="set-lamp-d" type="range" min="350" max="2200" step="10" class="w-full accent-stone-900" /></label>
+                <label class="block"><span class="flex justify-between"><span>Lamp angle</span><span id="lbl-lamp-a" class="tabular-nums text-stone-400"></span></span><input id="set-lamp-a" type="range" min="-60" max="60" step="1" class="w-full accent-stone-900" /></label>
+                <label class="block"><span class="flex justify-between"><span>Wall distance</span><span id="lbl-wall-d" class="tabular-nums text-stone-400"></span></span><input id="set-wall-d" type="range" min="250" max="1500" step="10" class="w-full accent-stone-900" /></label>
+                <div>
+                  <span class="mb-1 block font-medium text-stone-800">Turntable</span>
+                  <div class="seg w-full" role="group" aria-label="Turntable">
+                    <button class="flex-1" data-spin="off" aria-pressed="true">Still</button>
+                    <button class="flex-1" data-spin="smooth" aria-pressed="false">Spin</button>
+                    <button class="flex-1" data-spin="stepper" aria-pressed="false" title="Your Arduino sketch: 200 steps clockwise, 400 back, at 9 RPM">Stepper</button>
+                  </div>
+                </div>
+                <label class="flex items-center justify-between"><span>Show joint lines</span><input id="set-jointlines" type="checkbox" class="accent-stone-900" /></label>
+              </div>
+            </div>
+          </div>
+
+          <!-- hints + status -->
+          <div class="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-end justify-between gap-2">
+            <div id="hint" class="rounded-md bg-white/80 px-2.5 py-1.5 text-[11px] leading-relaxed text-stone-500 shadow-sm backdrop-blur">
+              Click a disk to select · drag empty space to orbit · <span class="kbd">W</span> move <span class="kbd">E</span> rotate <span class="kbd">D</span> duplicate <span class="kbd">Del</span> delete <span class="kbd">F</span> focus
+            </div>
+            <button id="status" class="pointer-events-auto rounded-md bg-white/90 px-2.5 py-1.5 text-[12px] font-medium text-stone-700 shadow-sm backdrop-blur hover:bg-white"></button>
+          </div>
+          <div id="tooltip" class="pointer-events-none absolute z-20 hidden rounded bg-stone-900 px-1.5 py-0.5 text-[11px] font-medium text-white shadow"></div>
+        </section>
+
+        <!-- ------------------------------------------------ right panel -->
+        <aside class="order-3 lg:min-h-0 border-stone-200 bg-white lg:overflow-y-auto lg:border-l">
+          <!-- selection -->
+          <section id="inspector" class="hidden border-b border-stone-200 p-4">
+            <div class="flex items-center gap-2">
+              <span id="insp-dot" class="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/10"></span>
+              <input id="insp-name" class="field font-semibold" maxlength="16" aria-label="Disk name" />
+              <button id="insp-close" class="btn-ghost px-1.5" title="Deselect (Esc)">
+                <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15" /></svg>
+              </button>
+            </div>
+            <div id="insp-colors" class="mt-3 flex flex-wrap gap-2"></div>
+            <p id="insp-thick" class="mt-2 hidden text-[11px] text-stone-500"></p>
+
+            <div class="mt-4">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-semibold text-stone-500">Shape</span>
+                <button id="insp-shape-template" class="btn-ghost px-1.5 py-0.5 text-[11px]" title="Download an SVG template for drawing a custom shape">SVG template</button>
+              </div>
+              <div id="insp-shapes" class="mt-1.5 grid grid-cols-7 gap-1" role="group" aria-label="Disk shape"></div>
+              <div id="insp-star" class="mt-2 hidden grid grid-cols-[40px_1fr_1fr] items-center gap-x-2">
+                <span class="text-[11px] font-semibold text-stone-500">Star</span>
+                <label class="flex items-center gap-1 whitespace-nowrap text-[11px] text-stone-500">Points<input id="insp-star-points" class="field px-1.5" type="number" min="3" max="24" step="1" /></label>
+                <label class="flex items-center gap-1 whitespace-nowrap text-[11px] text-stone-500" title="Inner corners, as a percentage of the outer points">Inner %<input id="insp-star-inner" class="field px-1.5" type="number" min="10" max="95" step="1" /></label>
+              </div>
+              <div id="insp-custom" class="mt-2 hidden flex items-center justify-between gap-2 rounded-md bg-stone-50 px-2 py-1.5 text-[11px] text-stone-600">
+                <span id="insp-custom-name" class="min-w-0 truncate"></span>
+                <button id="insp-custom-replace" class="btn-ghost shrink-0 px-1.5 py-0.5 text-[11px]">Load SVG…</button>
+              </div>
+              <input id="insp-shape-file" type="file" accept=".svg,image/svg+xml" class="hidden" />
+            </div>
+
+            <div class="mt-3 grid grid-cols-[72px_1fr] items-center gap-x-2 gap-y-2">
+              <span id="insp-diameter-label" class="scrub" data-scrub="diameter" data-step="1">Diameter</span>
+              <div class="flex items-center gap-1"><input id="insp-diameter" class="field" type="number" min="5" step="1" data-len /><span class="unit-label w-6 text-[12px] text-stone-400">mm</span></div>
+            </div>
+            <p id="insp-diameter-note" class="mt-1 hidden text-[11px] text-stone-400">Size of the circle the shape fits inside.</p>
+
+            <div class="mt-4 grid grid-cols-[72px_1fr_1fr_1fr] items-center gap-x-1.5 gap-y-2">
+              <span class="text-[11px] font-semibold text-stone-500">Position</span>
+              <label class="flex items-center gap-1"><span class="scrub w-3 text-red-500" data-scrub="px" data-step="1">X</span><input id="insp-px" class="field px-1.5" type="number" step="1" data-len /></label>
+              <label class="flex items-center gap-1"><span class="scrub w-3 text-green-600" data-scrub="py" data-step="1">Y</span><input id="insp-py" class="field px-1.5" type="number" step="1" data-len /></label>
+              <label class="flex items-center gap-1"><span class="scrub w-3 text-blue-600" data-scrub="pz" data-step="1">Z</span><input id="insp-pz" class="field px-1.5" type="number" step="1" data-len /></label>
+              <span class="text-[11px] font-semibold text-stone-500">Rotation °</span>
+              <label class="flex items-center gap-1"><span class="scrub w-3 text-red-500" data-scrub="rx" data-step="0.5">X</span><input id="insp-rx" class="field px-1.5" type="number" step="1" /></label>
+              <label class="flex items-center gap-1"><span class="scrub w-3 text-green-600" data-scrub="ry" data-step="0.5">Y</span><input id="insp-ry" class="field px-1.5" type="number" step="1" /></label>
+              <label class="flex items-center gap-1"><span class="scrub w-3 text-blue-600" data-scrub="rz" data-step="0.5">Z</span><input id="insp-rz" class="field px-1.5" type="number" step="1" /></label>
+            </div>
+            <p class="mt-1.5 text-[11px] text-stone-400">Drag the X / Y / Z letters to scrub values.</p>
+
+            <div class="mt-3 flex flex-wrap gap-1.5">
+              <button class="btn px-2 py-1 text-[12px]" data-orient="upright" title="Stand the disk up, facing the front">Upright</button>
+              <button class="btn px-2 py-1 text-[12px]" data-orient="side" title="Stand the disk up, facing the side">Side-on</button>
+              <button class="btn px-2 py-1 text-[12px]" data-orient="flat" title="Lay the disk flat">Flat</button>
+              <button class="btn px-2 py-1 text-[12px]" data-orient="camera" title="Turn the disk to face the camera">Face view</button>
+              <button class="btn px-2 py-1 text-[12px]" data-orient="floor" title="Lower the disk until it rests on the floor of a base-plate groove">Seat in base</button>
+            </div>
+            <div class="mt-3 flex gap-1.5">
+              <button id="insp-dup" class="btn flex-1">Duplicate <span class="kbd">D</span></button>
+              <button id="insp-del" class="btn flex-1 text-red-600 hover:border-red-300 hover:bg-red-50">Delete <span class="kbd">Del</span></button>
+            </div>
+
+            <div class="mt-5">
+              <div class="flex items-baseline justify-between">
+                <h3 class="panel-title">Slots on this disk</h3>
+                <span id="insp-joint-count" class="text-[11px] text-stone-400"></span>
+              </div>
+              <ul id="insp-joints" class="mt-2 space-y-1.5"></ul>
+            </div>
+
+            <div class="mt-5">
+              <div class="flex items-baseline justify-between">
+                <h3 class="panel-title">Cut profile</h3>
+                <div class="flex gap-1">
+                  <button id="insp-svg" class="btn-ghost px-1.5 py-0.5 text-[11px]">SVG</button>
+                  <button id="insp-stl" class="btn-ghost px-1.5 py-0.5 text-[11px]">STL</button>
+                </div>
+              </div>
+              <div id="insp-preview" class="mt-2 rounded-lg border border-stone-200 bg-stone-50 p-2"></div>
+              <p class="mt-1.5 text-[11px] leading-snug text-stone-400">Solid line: top face. Dashed blue: where an angled slot comes out on the bottom face.</p>
+            </div>
+          </section>
+
+          <!-- sculpture overview -->
+          <section id="overview" class="border-b border-stone-200 p-4">
+            <div class="flex items-center justify-between">
+              <h2 class="panel-title">Sculpture</h2>
+              <button id="btn-scale" class="btn px-2 py-1 text-[12px]" title="Scale every disk, position and the base plate (not the sheet thickness)">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M11 3h6v6M17 3l-7 7M9 17H3v-6M3 17l7-7" /></svg>
+                Scale…
+              </button>
+            </div>
+            <dl id="stats" class="mt-3 grid grid-cols-3 gap-2"></dl>
+            <p id="empty-hint" class="mt-3 hidden text-[13px] leading-relaxed text-stone-500">Add disks from the left, then move and rotate them so they cross. Slots appear wherever two disks intersect.</p>
+          </section>
+
+          <section class="border-b border-stone-200 p-4">
+            <div class="flex items-baseline justify-between">
+              <h2 class="panel-title">Checks</h2>
+              <span id="check-count" class="text-[11px] text-stone-400"></span>
+            </div>
+            <ul id="checks" class="mt-2 space-y-1.5"></ul>
+          </section>
+
+          <section class="border-b border-stone-200 p-4">
+            <div class="flex items-center justify-between">
+              <h2 class="panel-title">Assembly order</h2>
+              <button id="btn-play" class="btn px-2 py-1 text-[12px]">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path d="M6 4.5v11a.8.8 0 0 0 1.2.7l9-5.5a.8.8 0 0 0 0-1.4l-9-5.5A.8.8 0 0 0 6 4.5Z" /></svg>
+                Play
+              </button>
+            </div>
+            <p id="assembly-summary" class="mt-2 text-[12px] leading-snug text-stone-500"></p>
+            <ol id="assembly" class="mt-2 space-y-1"></ol>
+          </section>
+
+          <section id="joints-all-wrap" class="p-4">
+            <div class="flex items-baseline justify-between">
+              <h2 class="panel-title">All joints</h2>
+              <span id="joint-count" class="text-[11px] text-stone-400"></span>
+            </div>
+            <ul id="joints-all" class="mt-2 space-y-1.5"></ul>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <!-- ============================================================ cut sheet preview -->
+    <div id="sheets-modal" class="fixed inset-0 z-50 hidden">
+      <div data-close class="absolute inset-0 bg-stone-900/40 backdrop-blur-sm"></div>
+      <div class="absolute inset-3 flex flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:inset-8">
+        <div class="flex flex-wrap items-center gap-3 border-b border-stone-200 px-5 py-3">
+          <div>
+            <h2 class="text-[15px] font-semibold text-stone-900">Cut sheets</h2>
+            <p id="sheets-meta" class="text-[12px] text-stone-500"></p>
+          </div>
+          <div class="ml-auto flex items-center gap-2">
+            <div class="flex items-center gap-1 text-[12px] text-stone-500">
+              <button id="zoom-out" class="btn px-2 py-1">−</button>
+              <span id="zoom-label" class="w-12 text-center tabular-nums">100%</span>
+              <button id="zoom-in" class="btn px-2 py-1">+</button>
+            </div>
+            <button class="btn" data-export="svg-all">Download SVG</button>
+            <button class="btn" data-export="svg-zip">SVG per sheet (.zip)</button>
+            <button data-close class="btn-ghost px-1.5" title="Close (Esc)">
+              <svg class="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15" /></svg>
+            </button>
+          </div>
+        </div>
+        <div class="flex flex-wrap gap-x-5 gap-y-1 border-b border-stone-100 bg-stone-50 px-5 py-2 text-[12px] text-stone-600">
+          <span class="flex items-center gap-1.5"><span class="h-0.5 w-5 bg-[#ff0000]"></span> cut (top face)</span>
+          <span class="flex items-center gap-1.5"><span class="h-0 w-5 border-t-2 border-dashed border-[#0050ff]"></span> bottom-face slot edge (bevel guide)</span>
+          <span class="flex items-center gap-1.5"><span class="font-semibold text-stone-900">Aa</span> engrave / reference</span>
+          <span class="flex items-center gap-1.5"><span class="h-0 w-5 border-t border-dashed border-stone-400"></span> sheet outline (not in per-sheet files)</span>
+        </div>
+        <div id="sheets-warn" class="hidden border-b border-amber-200 bg-amber-50 px-5 py-2 text-[12px] text-amber-800"></div>
+        <div id="sheets-host" class="min-h-0 flex-1 overflow-auto bg-[repeating-conic-gradient(#f5f5f4_0%_25%,#fafaf9_0%_50%)] bg-[length:24px_24px] p-6"></div>
+      </div>
+    </div>
+
+    <!-- ============================================================ scale -->
+    <div id="scale-modal" class="fixed inset-0 z-50 hidden">
+      <div data-close class="absolute inset-0 bg-stone-900/40 backdrop-blur-sm"></div>
+      <div class="absolute left-1/2 top-1/2 w-[min(460px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-white p-5 shadow-2xl">
+        <h2 class="text-[15px] font-semibold text-stone-900">Scale the sculpture</h2>
+        <p class="mt-1 text-[12px] leading-snug text-stone-500">Disk sizes and positions scale together (and the base plate, if you like). Sheet thickness, fit clearance and the base floor stay as they are, so every slot still fits your material.</p>
+        <div class="mt-4 seg w-full" role="group" aria-label="Scale by">
+          <button class="flex-1" data-scale-mode="target" aria-pressed="true">Largest disk diameter</button>
+          <button class="flex-1" data-scale-mode="factor" aria-pressed="false">Scale factor</button>
+        </div>
+        <div id="scale-target-row" class="mt-3">
+          <div class="flex items-center gap-2">
+            <input id="scale-target" class="field text-[15px]" type="number" min="1" step="any" />
+            <span class="unit-label w-6 text-[13px] text-stone-400">mm</span>
+          </div>
+          <div class="mt-2 flex flex-wrap gap-1.5">
+            <button class="btn px-2 py-1 text-[12px]" data-scale-preset="279.4">11 in</button>
+            <button class="btn px-2 py-1 text-[12px]" data-scale-preset="273.05" title="Leaves room for kerf inside the Glowforge's 11 in print depth">10.75 in · fits a Glowforge bed</button>
+            <button class="btn px-2 py-1 text-[12px]" data-scale-preset="215.9">8.5 in · Letter gel sheet</button>
+          </div>
+        </div>
+        <div id="scale-factor-row" class="mt-3 hidden">
+          <div class="flex items-center gap-2"><span class="text-[13px] text-stone-500">×</span><input id="scale-factor" class="field text-[15px]" type="number" min="0.01" step="0.01" /></div>
+        </div>
+        <label class="mt-3 flex items-center gap-2 text-[13px] text-stone-700"><input id="scale-base" type="checkbox" class="accent-stone-900" checked /> Scale the base plate too (diameter and height)</label>
+        <dl id="scale-preview" class="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg bg-stone-50 p-3 text-[12px] text-stone-600"></dl>
+        <div class="mt-4 flex justify-end gap-2">
+          <button data-close class="btn">Cancel</button>
+          <button id="scale-apply" class="btn-dark">Scale</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============================================================ Glowforge -->
+    <div id="gf-modal" class="fixed inset-0 z-50 hidden">
+      <div data-close class="absolute inset-0 bg-stone-900/40 backdrop-blur-sm"></div>
+      <div class="absolute inset-3 flex flex-col overflow-hidden rounded-2xl bg-white shadow-2xl sm:inset-8">
+        <div class="flex flex-wrap items-center gap-3 border-b border-stone-200 px-5 py-3">
+          <div>
+            <h2 class="text-[15px] font-semibold text-stone-900">Glowforge Pro export</h2>
+            <p id="gf-meta" class="text-[12px] text-stone-500"></p>
+          </div>
+          <div class="ml-auto flex items-center gap-2">
+            <button id="gf-fit" class="btn">Fit test SVG</button>
+            <button id="gf-zip" class="btn-dark">Download job (.zip)</button>
+            <button data-close class="btn-ghost px-1.5" title="Close (Esc)">
+              <svg class="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15" /></svg>
+            </button>
+          </div>
+        </div>
+        <div class="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto md:grid-cols-[300px_1fr] md:overflow-hidden">
+          <div class="space-y-4 border-stone-200 p-5 md:overflow-y-auto md:border-r">
+            <div>
+              <h3 class="panel-title">Laser</h3>
+              <div class="mt-2 grid grid-cols-2 gap-2">
+                <label class="block"><span class="mb-1 block text-[12px] text-stone-500" title="Width of material the beam burns away. Slots are drawn this much narrower and circles this much larger.">Kerf</span><div class="flex items-center gap-1"><input id="gf-kerf" class="field" type="number" min="0" max="0.05" step="0.001" /><span class="w-4 text-[12px] text-stone-400">in</span></div></label>
+                <label class="block"><span class="mb-1 block text-[12px] text-stone-500">Part spacing</span><div class="flex items-center gap-1"><input id="gf-gap" class="field" type="number" min="0" step="0.01" /><span class="w-4 text-[12px] text-stone-400">in</span></div></label>
+                <label class="block"><span class="mb-1 block text-[12px] text-stone-500" title="Width of the acrylic sheet (left to right on the bed, up to 19.5 in)">Sheet width</span><div class="flex items-center gap-1"><input id="gf-sheet-w" class="field" type="number" min="1" max="19.5" step="0.25" /><span class="w-4 text-[12px] text-stone-400">in</span></div></label>
+                <label class="block"><span class="mb-1 block text-[12px] text-stone-500" title="Depth of the acrylic sheet (front to back on the bed, up to 11 in)">Sheet depth</span><div class="flex items-center gap-1"><input id="gf-sheet-h" class="field" type="number" min="1" max="11" step="0.25" /><span class="w-4 text-[12px] text-stone-400">in</span></div></label>
+                <label class="block"><span class="mb-1 block text-[12px] text-stone-500" title="Space kept clear inside the edge of the sheet">Edge margin</span><div class="flex items-center gap-1"><input id="gf-margin" class="field" type="number" min="0" step="0.01" /><span class="w-4 text-[12px] text-stone-400">in</span></div></label>
+                <label class="mb-1.5 flex items-end gap-1.5 text-[12px] text-stone-600"><input id="gf-labels" type="checkbox" class="accent-stone-900" /> Score part names</label>
+              </div>
+            </div>
+            <div>
+              <h3 class="panel-title">Slots</h3>
+              <div class="mt-2 seg w-full" role="group" aria-label="Glowforge slots">
+                <button class="flex-1" data-gf-slot="straight" aria-pressed="true">Straight through</button>
+                <button class="flex-1" data-gf-slot="angled" aria-pressed="false">Angled + guides</button>
+              </div>
+              <p id="gf-slot-help" class="mt-2 text-[12px] leading-snug text-stone-500"></p>
+            </div>
+            <div class="rounded-lg bg-stone-50 p-3 text-[12px] leading-relaxed text-stone-600">
+              <div class="font-semibold text-stone-800">In the Glowforge app</div>
+              <div class="mt-1 flex items-center gap-2"><span class="h-0.5 w-5 bg-[#FF0000]"></span> red → <b>Cut</b></div>
+              <div class="flex items-center gap-2"><span class="h-0.5 w-5 bg-[#0000FF]"></span> blue → <b>Score</b> (or Ignore)</div>
+              <div id="gf-green-row" class="flex items-center gap-2"><span class="h-0.5 w-5 bg-[#00A000]"></span> green → <b>Ignore</b> (bevel guides)</div>
+              <p class="mt-2 text-stone-500">Cut <b>fit-test.svg</b> first and pick the coupon pair that slides together snugly. The job’s GLOWFORGE-SETUP.txt walks through every step.</p>
+            </div>
+            <div id="gf-warn" class="hidden rounded-lg border border-amber-200 bg-amber-50 p-3 text-[12px] leading-snug text-amber-800"></div>
+          </div>
+          <div id="gf-sheets" class="grid content-start gap-4 bg-stone-50 p-5 md:overflow-y-auto xl:grid-cols-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="pointer-events-none fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 translate-y-4 rounded-lg bg-stone-900 px-4 py-2 text-[13px] font-medium text-white opacity-0 shadow-lg transition"></div>
+
+    <script src="js/geometry.js"></script>
+    <script src="js/svgshape.js"></script>
+    <script src="js/exporters.js"></script>
+    <script src="js/app.js"></script>
+    <script type="module">
+      import * as THREE from 'three';
+      import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+      import { TransformControls } from 'three/addons/controls/TransformControls.js';
+      window.LSM.startApp({ THREE, OrbitControls, TransformControls });
+    </script>
+    <script>
+      // If the 3D libraries can't load (offline?), say so instead of showing a blank page.
+      setTimeout(function () {
+        if (!window.LSM || !window.LSM.started) {
+          var el = document.getElementById('loading');
+          if (el) el.innerHTML = '<div class="max-w-sm text-center">Couldn’t load Three.js from the CDN.<br><span class="text-stone-400">Check your internet connection and reload.</span></div>';
+        }
+      }, 9000);
+    </script>
+  </body>
+</html>

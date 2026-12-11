@@ -1,0 +1,76 @@
+/* Light Space Modulator · Color Studio: small additions to Tailwind */
+
+#viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  outline: none;
+}
+
+/* quieter number spinners */
+input[type='number']::-webkit-inner-spin-button {
+  opacity: 0.35;
+}
+input[type='number']:hover::-webkit-inner-spin-button {
+  opacity: 0.8;
+}
+
+/* thin scrollbars in the side panels */
+aside {
+  scrollbar-width: thin;
+  scrollbar-color: #d6d3d1 transparent;
+}
+
+.swatch {
+  position: relative;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.swatch:hover {
+  transform: scale(1.08);
+}
+.swatch[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.12), 0 0 0 2px #fff, 0 0 0 4px #1c1917;
+}
+.swatch .swatch-key {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: #fff;
+  color: #78716c;
+  font: 600 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.1);
+}
+
+.disk-row[aria-selected='true'] {
+  background: #1c1917;
+  color: #fff;
+}
+.disk-row[aria-selected='true'] .muted {
+  color: #a8a29e;
+}
+
+#sheets-host svg {
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 24px -12px rgb(0 0 0 / 0.25);
+  transform-origin: 0 0;
+}
+
+#toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swatch,
+  #toast {
+    transition: none;
+  }
+}
